@@ -1,0 +1,6 @@
+{"model": "qwen3.5:latest", "exactitude": 100, "faux_negatifs": 0, "faux_positifs": 0, "mauvais_outil": 0, "erreurs": 0, "latence_moy_s": 3.17}
+{"model": "qwen3:14b", "exactitude": 100, "faux_negatifs": 0, "faux_positifs": 0, "mauvais_outil": 0, "erreurs": 0, "latence_moy_s": 8.75}
+{"model": "qwen3:8b", "exactitude": 100, "faux_negatifs": 0, "faux_positifs": 0, "mauvais_outil": 0, "erreurs": 0, "latence_moy_s": 3.75}
+{"model": "gemma4:latest", "exactitude": 100, "faux_negatifs": 0, "faux_positifs": 0, "mauvais_outil": 0, "erreurs": 0, "latence_moy_s": 3.19}
+{"model": "gpt-oss:20b", "exactitude": 88, "faux_negatifs": 2, "faux_positifs": 0, "mauvais_outil": 0, "erreurs": 0, "latence_moy_s": 3.06}
+{"model": "llama3.2:latest", "exactitude": 62, "faux_negatifs": 0, "faux_positifs": 6, "mauvais_outil": 0, "erreurs": 0, "latence_moy_s": 0.41}

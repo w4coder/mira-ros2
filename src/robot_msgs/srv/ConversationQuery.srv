@@ -1,0 +1,8 @@
+string query
+int32 top_k
+---
+string[] names
+string[] dates
+string[] summaries
+string[] excerpts
+float32[] scores

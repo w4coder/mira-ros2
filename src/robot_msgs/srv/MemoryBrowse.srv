@@ -1,0 +1,7 @@
+string kind
+int32 limit
+---
+string[] names
+string[] kinds
+string[] texts
+string[] dates

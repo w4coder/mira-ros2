@@ -1,0 +1,1 @@
+{"model": "gemma4:latest", "rappel_pct": 100, "non_contamination_pct": 100, "json_invalide": 0, "latence_moy_s": 6.98}

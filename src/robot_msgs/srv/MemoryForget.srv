@@ -1,0 +1,4 @@
+string subject
+---
+bool ok
+string[] deleted

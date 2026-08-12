@@ -1,0 +1,14 @@
+# Goal — un tour de cognition, annulable en cours de génération
+string text
+string speaker_id
+# Contexte d'une tâche préemptée, pour que le modèle adapte au lieu de repartir de zéro.
+string prior_text    # l'instruction que celle-ci vient interrompre ("" sinon)
+string prior_spoken  # ce que le robot avait déjà dit avant d'être coupé ("" sinon)
+---
+# Result
+bool completed
+Intent intent
+---
+# Feedback
+string stage         # 'thinking' | 'tool' | 'streaming' ; partial_text est cumulatif
+string partial_text

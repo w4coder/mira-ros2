@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: ui-next
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: npm
+          cache-dependency-path: ui-next/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  ros:
+    runs-on: ubuntu-22.04
+    container:
+      image: ros:humble-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer les outils et dépendances Python
+        run: |
+          apt-get update
+          apt-get install -y python3-colcon-common-extensions python3-pip python3-rosdep portaudio19-dev espeak-ng
+          python3 -m pip install -r requirements.txt
+      - name: Résoudre les dépendances ROS
+        run: |
+          rosdep update
+          rosdep install --from-paths src --ignore-src -r -y --rosdistro humble
+      - name: Construire et tester
+        shell: bash
+        run: |
+          source /opt/ros/humble/setup.bash
+          colcon build --event-handlers console_direct+
+          source install/setup.bash
+          python3 -m pytest -q src/robot_perception/test
+          colcon test --event-handlers console_direct+
+          colcon test-result --verbose
+
+  publication:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Contrôler le contenu publiable
+        run: bash scripts/check-publication.sh
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

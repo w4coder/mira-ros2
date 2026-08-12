@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+WORKSPACE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+MIRA_DATA_DIR="${MIRA_DATA_DIR:-${HOME}/.local/share/mira}"
+VENV_DIR="${MIRA_VENV_DIR:-${MIRA_DATA_DIR}/venv}"
+NODE_HOME="${MIRA_NODE_HOME:-}"
+
+if [[ -f "${WORKSPACE_DIR}/.env" ]]; then
+  set -a
+  source "${WORKSPACE_DIR}/.env"
+  set +a
+fi
+
+if [[ -z "${NODE_HOME}" ]]; then
+  NODE_HOME="$(find "${MIRA_DATA_DIR}/tools" -maxdepth 1 -type d -name 'node-v*-linux-*' 2>/dev/null | sort -V | tail -n 1 || true)"
+fi
+if [[ -n "${NODE_HOME}" ]]; then
+  export PATH="${NODE_HOME}/bin:${PATH}"
+fi
+export MIRA_DATA_DIR
+
+source_runtime() {
+  [[ -f /opt/ros/humble/setup.bash ]] || { echo 'ROS 2 Humble est introuvable.' >&2; exit 1; }
+  set +u
+  source /opt/ros/humble/setup.bash
+  [[ -f "${VENV_DIR}/bin/activate" ]] && source "${VENV_DIR}/bin/activate"
+  [[ -f "${WORKSPACE_DIR}/install/setup.bash" ]] && source "${WORKSPACE_DIR}/install/setup.bash"
+  set -u
+}
+
+doctor() {
+  local failed=0
+  for command in node npm python3 ros2 colcon curl; do
+    if command -v "${command}" >/dev/null 2>&1; then
+      printf '✓ %-10s %s\n' "${command}" "$(command -v "${command}")"
+    else
+      printf '✗ %-10s absent\n' "${command}"
+      failed=1
+    fi
+  done
+  [[ -f "${WORKSPACE_DIR}/install/setup.bash" ]] \
+    && printf '✓ build ROS\n' || { printf '✗ build ROS absent\n'; failed=1; }
+  [[ -f "${MIRA_VOICE_MODEL:-${MIRA_DATA_DIR}/models/fr_FR-upmc-medium.onnx}" ]] \
+    && printf '✓ voix Piper\n' || { printf '✗ voix Piper absente\n'; failed=1; }
+  [[ -f "${WORKSPACE_DIR}/.env" ]] \
+    && printf '✓ configuration privée .env\n' || printf '! configuration par défaut (.env absent)\n'
+  return "${failed}"
+}
+
+command="${1:-help}"
+case "${command}" in
+  start)
+    source_runtime
+    export WS_HOST="${MIRA_WS_HOST:-127.0.0.1}"
+    export WS_PORT="${MIRA_WS_PORT:-8765}"
+    export NEXT_PUBLIC_ROBOT_WS_PORT="${NEXT_PUBLIC_ROBOT_WS_PORT:-${WS_PORT}}"
+    export NEXT_PUBLIC_ROBOT_WS_TOKEN="${NEXT_PUBLIC_ROBOT_WS_TOKEN:-${MIRA_WS_TOKEN:-}}"
+    exec bash "${WORKSPACE_DIR}/ui-next/scripts/restart-oneshot.sh"
+    ;;
+  build)
+    source_runtime
+    cd -- "${WORKSPACE_DIR}"
+    colcon build --symlink-install
+    npm --prefix ui-next run build
+    ;;
+  demo)
+    export NEXT_PUBLIC_ROBOT_WS_PORT="${MIRA_WS_PORT:-8765}"
+    "${VENV_DIR}/bin/python" "${WORKSPACE_DIR}/scripts/demo_bridge.py" &
+    bridge_pid=$!
+    trap 'kill "${bridge_pid}" 2>/dev/null || true' EXIT INT TERM
+    npm --prefix "${WORKSPACE_DIR}/ui-next" run dev -- --hostname 127.0.0.1 --port "${PORT:-3000}"
+    ;;
+  doctor)
+    source_runtime
+    doctor
+    ;;
+  check)
+    source_runtime
+    bash "${WORKSPACE_DIR}/scripts/check-publication.sh"
+    npm --prefix "${WORKSPACE_DIR}/ui-next" run lint
+    npm --prefix "${WORKSPACE_DIR}/ui-next" run build
+    cd -- "${WORKSPACE_DIR}"
+    python3 -m pytest -q src/robot_perception/test
+    ;;
+  help|--help|-h)
+    printf 'Usage: mira {start|build|demo|doctor|check}\n'
+    ;;
+  *)
+    printf 'Commande inconnue : %s\n' "${command}" >&2
+    exit 2
+    ;;
+esac

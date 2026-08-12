@@ -1,0 +1,7 @@
+string user_text
+string agent_text
+string speaker_id
+---
+bool ok
+string[] created
+string[] updated

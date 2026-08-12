@@ -1,0 +1,50 @@
+# Secrets and local overrides
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ROS 2 / colcon generated output
+build/
+install/
+log/
+
+# Python environments and caches
+.venv/
+.venv-*/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Next.js generated output
+node_modules/
+.next/
+out/
+coverage/
+
+# Runtime state and private memory
+.runtime/
+memory_vault/
+memory_index/
+
+# Downloaded or generated model and media files
+.cache/
+piper_voices/*.onnx
+bench/tts_samples/
+*.wav
+*.mp3
+*.mp4
+*.webm
+*.fbx
+*.glb
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.bak

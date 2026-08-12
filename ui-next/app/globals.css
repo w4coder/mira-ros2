@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+:root {
+  --idle: #3a4a5a;
+  --listening: #2fb8ff;
+  --thinking: #b06bff;
+  --speaking: #33e6a0;
+  --background: #05070c;
+  --foreground: #cfe8ff;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+}
+
+html, body {
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  background: radial-gradient(circle at center, #0a0e14 0%, #000000 100%);
+  color: var(--foreground);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+
+@keyframes pulse-slow {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+@keyframes pulse-fast {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+.animate-pulse-slow { animation: pulse-slow 1.6s ease-in-out infinite; }
+.animate-pulse-fast { animation: pulse-fast 0.7s ease-in-out infinite; }

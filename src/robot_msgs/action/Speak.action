@@ -1,0 +1,14 @@
+# Goal — énoncé vocal préemptible
+string text
+string emotion
+# Les segments intermédiaires d'une même réponse ne doivent pas rouvrir la fenêtre
+# micro. L'orchestrateur publie une seule période de grâce après le dernier segment.
+bool suppress_grace
+---
+# Result
+bool completed      # false si la parole a été coupée avant la fin
+string spoken_text  # ce qui a RÉELLEMENT été prononcé (tronqué si préempté)
+---
+# Feedback
+float32 progress    # 0..1, fraction du texte prononcée
+string spoken_text

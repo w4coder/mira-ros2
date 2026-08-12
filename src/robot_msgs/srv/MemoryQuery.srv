@@ -1,0 +1,6 @@
+string query
+int32 top_k
+---
+string[] names
+string[] texts
+float32[] scores

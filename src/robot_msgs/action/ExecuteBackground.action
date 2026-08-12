@@ -1,0 +1,11 @@
+# Goal — tâche de fond longue (accueillera le task_agent_node basé sur le SDK Codex)
+string instruction
+string speaker_id
+---
+# Result
+bool completed
+string summary
+---
+# Feedback
+float32 progress
+string message
