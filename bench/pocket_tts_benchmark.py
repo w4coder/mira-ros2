@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mesure locale des performances de la voix française Piper de MIRA."""
+"""Mesure locale des performances de Pocket TTS/Estelle dans MIRA."""
 
 import json
 import os
@@ -8,8 +8,8 @@ import wave
 from pathlib import Path
 
 import numpy as np
-from piper import PiperVoice
-from piper.config import SynthesisConfig
+import torch
+from pocket_tts import TTSModel
 
 
 TEXTS = [
@@ -20,17 +20,11 @@ TEXTS = [
     ),
 ]
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = Path(os.environ.get(
-    'MIRA_VOICE_MODEL',
-    Path(os.environ.get('MIRA_DATA_DIR', '~/.local/share/mira')).expanduser()
-    / 'models' / 'fr_FR-upmc-medium.onnx',
-))
-OUTPUT_DIR = ROOT / 'bench' / 'tts_samples' / 'piper-upmc'
+OUTPUT_DIR = ROOT / 'bench' / 'tts_samples' / 'pocket-estelle'
 
 
 def write_wav(path, audio, sample_rate):
-    pcm = np.clip(audio, -1.0, 1.0)
-    pcm = (pcm * 32767.0).astype('<i2')
+    pcm = (np.clip(audio, -1.0, 1.0) * 32767.0).astype('<i2')
     with wave.open(str(path), 'wb') as output:
         output.setnchannels(1)
         output.setsampwidth(2)
@@ -39,45 +33,62 @@ def write_wav(path, audio, sample_rate):
 
 
 def main():
+    language = os.environ.get('MIRA_POCKET_LANGUAGE', 'french_24l')
+    voice = os.environ.get('MIRA_POCKET_VOICE', 'estelle')
+    threads = max(1, int(os.environ.get('MIRA_POCKET_THREADS', '2')))
+    temperature = float(os.environ.get('MIRA_POCKET_TEMPERATURE', '0.7'))
+    torch.set_num_threads(threads)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
     started = time.perf_counter()
-    voice = PiperVoice.load(MODEL)
+    model = TTSModel.load_model(
+        language=language,
+        temp=temperature,
+        quantize=False,
+    )
+    state = model.get_state_for_audio_prompt(voice)
     load_seconds = time.perf_counter() - started
-    config = SynthesisConfig(speaker_id=1)
     results = []
 
     for index, text in enumerate(TEXTS, start=1):
         started = time.perf_counter()
-        chunks = list(voice.synthesize(text, syn_config=config))
+        audio = (
+            model.generate_audio(state, text).detach().float().cpu()
+            .numpy().reshape(-1).astype('float32')
+        )
         synthesis_seconds = time.perf_counter() - started
-        audio = np.concatenate([chunk.audio_float_array for chunk in chunks]).astype('float32')
-        duration_seconds = len(audio) / voice.config.sample_rate
+        duration_seconds = len(audio) / model.sample_rate
         output_path = OUTPUT_DIR / f'mira-fr-{index}.wav'
-        write_wav(output_path, audio, voice.config.sample_rate)
+        write_wav(output_path, audio, model.sample_rate)
         result = {
             'text': text,
             'file': str(output_path),
-            'sample_rate': voice.config.sample_rate,
+            'sample_rate': model.sample_rate,
             'audio_seconds': round(duration_seconds, 3),
             'synthesis_seconds': round(synthesis_seconds, 3),
-            'real_time_factor': round(synthesis_seconds / max(duration_seconds, 0.001), 3),
+            'real_time_factor': round(
+                synthesis_seconds / max(duration_seconds, 0.001), 3),
             'peak': round(float(np.max(np.abs(audio))), 4),
             'rms': round(float(np.sqrt(np.mean(np.square(audio)))), 4),
         }
         results.append(result)
         print(
-            f"[{index}] {duration_seconds:.2f}s audio en {synthesis_seconds:.2f}s "
-            f"(RTF={result['real_time_factor']:.3f}) -> {output_path}",
+            f"[{index}] {duration_seconds:.2f}s audio en "
+            f"{synthesis_seconds:.2f}s (RTF={result['real_time_factor']:.3f}) "
+            f"-> {output_path}",
             flush=True,
         )
 
     report = {
-        'engine': 'piper-fr_FR-upmc-medium-speaker-1',
+        'engine': f'pocket-tts-{language}-{voice}',
         'load_seconds': round(load_seconds, 3),
         'samples': results,
     }
     report_path = OUTPUT_DIR / 'benchmark.json'
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
+    report_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + '\n',
+        encoding='utf-8',
+    )
     print(f'Chargement : {load_seconds:.2f}s. Rapport : {report_path}')
 
 

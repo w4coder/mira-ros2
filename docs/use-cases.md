@@ -6,7 +6,8 @@
 
 1. Mira détecte le mot de réveil.
 2. La transcription est routée vers l'orchestrateur.
-3. La réponse est générée puis prononcée progressivement.
+3. La réponse est générée puis prononcée progressivement par Pocket TTS,
+   avec la voix française Estelle par défaut.
 4. Une nouvelle intervention peut interrompre ou réorienter la réponse.
 
 ## Mémoire contrôlable
@@ -30,6 +31,8 @@ mira demo
 
 Ce mode rejoue un échange fictif via un bridge WebSocket local. Il sert aux captures,
 aux revues UI et aux présentations sans accéder aux périphériques ou aux modèles.
+La vidéo publiée dans le README inclut une piste produite par Pocket TTS/Estelle ;
+sa régénération charge donc ce modèle localement.
 
 ### Reproduire les médias de documentation
 

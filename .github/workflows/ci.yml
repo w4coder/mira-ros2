@@ -34,6 +34,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y python3-colcon-common-extensions python3-pip python3-rosdep portaudio19-dev espeak-ng
+          python3 -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.5,<3'
           python3 -m pip install -r requirements.txt
       - name: Résoudre les dépendances ROS
         run: |

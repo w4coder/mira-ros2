@@ -1,15 +1,21 @@
-"""Synthèse vocale locale Piper, préemptible et synchronisée avec l'avatar."""
+"""Synthèse Pocket TTS locale, préemptible et synchronisée avec l'avatar."""
 
 import os
 import re
 import threading
-from pathlib import Path
+
+# Hugging Face respecte HF_HOME. Le launcher l'initialise aussi, mais cette
+# valeur de secours garde les poids hors du dépôt lors d'un lancement ROS direct.
+_MIRA_DATA_DIR = os.path.expanduser(
+    os.environ.get('MIRA_DATA_DIR', '~/.local/share/mira'))
+os.environ.setdefault(
+    'HF_HOME', os.path.join(_MIRA_DATA_DIR, 'models', 'huggingface'))
 
 import numpy as np
 import rclpy
 import sounddevice as sd
-from piper import PiperVoice
-from piper.config import SynthesisConfig
+import torch
+from pocket_tts import TTSModel
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -19,139 +25,61 @@ from robot_msgs.action import Speak
 from std_msgs.msg import Bool, Float32, String
 
 from robot_perception.speech_markup import strip_speech_markup
+from robot_perception.tts_visemes import (
+    SHAPE_REST,
+    build_viseme_timeline_heuristic,
+    text_to_viseme_symbols,
+)
 
 
 # La synthèse se fait phrase par phrase afin qu'une préemption n'attende jamais la
 # génération de tout un paragraphe.
 SENTENCE_SPLIT = re.compile(r'(?<=[.!?…:;])\s+')
 
-# Catégories phonétiques utilisées par l'avatar CSS. Piper fournit, lorsque le modèle
-# le permet, le nombre exact d'échantillons associé à chaque phonème.
-_VOYELLE_OUVERTE = frozenset('aɑɛe')
-_VOYELLE_ARRONDIE = frozenset('uoɔyøœ')
-_SEMI_VOYELLE_ARRONDIE = frozenset('wɥ')
-_BILABIALE = frozenset('pbm')
-_SILENCE = frozenset(' ,.?!:;…\n\t^')
-_IGNORER = frozenset('ˈˌ̃')
-
-_OPENNESS_BILABIALE = 0.0
-_OPENNESS_SILENCE = 0.05
-_OPENNESS_ARRONDIE = 0.3
-_OPENNESS_MOYENNE = 0.45
-_OPENNESS_OUVERTE = 0.75
-
-_SHAPE_BILABIALE = 'bilabial'
-_SHAPE_ARRONDIE = 'rounded'
-_SHAPE_ETIREE = 'spread'
-_SHAPE_REPOS = 'rest'
-
-_POIDS_VOYELLE = 1.3
-_POIDS_CONSONNE = 0.8
-_POIDS_SILENCE = 1.5
-
-
-def _phoneme_openness(phoneme):
-    if phoneme in _VOYELLE_OUVERTE:
-        return _OPENNESS_OUVERTE
-    if phoneme in _VOYELLE_ARRONDIE or phoneme in _SEMI_VOYELLE_ARRONDIE:
-        return _OPENNESS_ARRONDIE
-    if phoneme in _BILABIALE:
-        return _OPENNESS_BILABIALE
-    if phoneme in _SILENCE:
-        return _OPENNESS_SILENCE
-    return _OPENNESS_MOYENNE
-
-
-def _phoneme_shape(phoneme):
-    if phoneme in _BILABIALE:
-        return _SHAPE_BILABIALE
-    if phoneme in _VOYELLE_ARRONDIE or phoneme in _SEMI_VOYELLE_ARRONDIE:
-        return _SHAPE_ARRONDIE
-    if phoneme in _SILENCE:
-        return _SHAPE_REPOS
-    return _SHAPE_ETIREE
-
-
-def _phoneme_weight(phoneme):
-    if phoneme in _VOYELLE_OUVERTE or phoneme in _VOYELLE_ARRONDIE:
-        return _POIDS_VOYELLE
-    if phoneme in _SILENCE:
-        return _POIDS_SILENCE
-    return _POIDS_CONSONNE
-
-
-def build_viseme_timeline_from_alignments(phoneme_alignments, sample_rate):
-    """Construit une timeline depuis les alignements réels du vocodeur Piper."""
-    timeline = []
-    elapsed = 0.0
-    for alignment in phoneme_alignments:
-        elapsed += alignment.num_samples / sample_rate
-        phoneme = alignment.phoneme
-        if phoneme in _IGNORER:
-            continue
-        timeline.append((
-            _phoneme_openness(phoneme),
-            _phoneme_shape(phoneme),
-            elapsed,
-        ))
-    return timeline or [(_OPENNESS_SILENCE, _SHAPE_REPOS, elapsed)]
-
-
-def build_viseme_timeline_heuristic(phonemes, duration_sec):
-    """Répartit la durée réelle entre les phonèmes si l'alignement est absent."""
-    usable = [phoneme for phoneme in phonemes if phoneme not in _IGNORER]
-    if not usable or duration_sec <= 0:
-        return [(_OPENNESS_SILENCE, _SHAPE_REPOS, duration_sec)]
-
-    weights = [_phoneme_weight(phoneme) for phoneme in usable]
-    total_weight = sum(weights) or 1.0
-    timeline = []
-    elapsed = 0.0
-    for phoneme, weight in zip(usable, weights):
-        elapsed += duration_sec * (weight / total_weight)
-        timeline.append((
-            _phoneme_openness(phoneme),
-            _phoneme_shape(phoneme),
-            elapsed,
-        ))
-    return timeline
-
-
 class TtsNode(Node):
-    """Action `/robot/speech/speak` reposant exclusivement sur Piper local."""
+    """Action `/robot/speech/speak` reposant sur Pocket TTS en local."""
 
     def __init__(self):
         super().__init__('tts_node')
 
-        data_dir = Path(os.environ.get(
-            'MIRA_DATA_DIR', '~/.local/share/mira')).expanduser()
         self.declare_parameter(
-            'voice_model_path',
-            os.environ.get(
-                'MIRA_VOICE_MODEL',
-                str(data_dir / 'models' / 'fr_FR-upmc-medium.onnx'),
-            ),
+            'pocket_language', os.environ.get(
+                'MIRA_POCKET_LANGUAGE', 'french_24l'))
+        self.declare_parameter(
+            'pocket_voice', os.environ.get('MIRA_POCKET_VOICE', 'estelle'))
+        self.declare_parameter(
+            'pocket_threads', int(os.environ.get('MIRA_POCKET_THREADS', '2')))
+        self.declare_parameter(
+            'pocket_temperature', float(os.environ.get(
+                'MIRA_POCKET_TEMPERATURE', '0.7')))
+        self.declare_parameter(
+            'pocket_quantize',
+            os.environ.get('MIRA_POCKET_QUANTIZE', 'false').lower()
+            in {'1', 'true', 'yes'},
         )
         self.declare_parameter('block_sec', 0.045)
         self.declare_parameter('fade_out_sec', 0.025)
-        self.declare_parameter('speaker_id', 1)
-
-        voice_model_path = Path(
-            str(self.get_parameter('voice_model_path').value)).expanduser()
-        if not voice_model_path.is_file():
-            raise FileNotFoundError(
-                f'Voix Piper introuvable : {voice_model_path}. '
-                'Exécutez scripts/download-models.sh.')
 
         self.block_sec = float(self.get_parameter('block_sec').value)
         self.fade_out_sec = float(self.get_parameter('fade_out_sec').value)
-        self.syn_config = SynthesisConfig(
-            speaker_id=int(self.get_parameter('speaker_id').value))
+        threads = max(1, int(self.get_parameter('pocket_threads').value))
+        language = str(self.get_parameter('pocket_language').value)
+        voice = str(self.get_parameter('pocket_voice').value)
+        temperature = float(
+            self.get_parameter('pocket_temperature').value)
+        quantize = bool(self.get_parameter('pocket_quantize').value)
+        torch.set_num_threads(threads)
 
-        self.get_logger().info(f'Chargement voix Piper "{voice_model_path}"...')
-        self.voice = PiperVoice.load(
-            str(voice_model_path), include_alignments=True)
-        self.sample_rate = self.voice.config.sample_rate
+        self.get_logger().info(
+            f'Chargement Pocket TTS {language}, voix {voice}, '
+            f'{threads} threads CPU...')
+        self.voice = TTSModel.load_model(
+            language=language,
+            temp=temperature,
+            quantize=quantize,
+        )
+        self.voice_state = self.voice.get_state_for_audio_prompt(voice)
+        self.sample_rate = self.voice.sample_rate
 
         # Garder la sortie ouverte évite que PulseAudio coupe le début d'une phrase.
         self.stream = sd.OutputStream(
@@ -202,7 +130,8 @@ class TtsNode(Node):
         )
 
         self.get_logger().info(
-            'tts_node prêt avec Piper (Action /robot/speech/speak).')
+            f'tts_node prêt avec Pocket TTS/{voice} '
+            '(Action /robot/speech/speak).')
 
     def on_mute(self, msg):
         self.muted = msg.data
@@ -249,12 +178,12 @@ class TtsNode(Node):
             self.preempt_requested = False
             self.active_goal = goal_handle
             try:
-                spoken, completed = self._speak_piper(goal_handle, plain_text)
+                spoken, completed = self._speak_pocket(goal_handle, plain_text)
             finally:
                 self.active_goal = None
                 self.level_pub.publish(Float32(data=0.0))
                 self.viseme_pub.publish(Float32(data=0.0))
-                self.viseme_shape_pub.publish(String(data=_SHAPE_REPOS))
+                self.viseme_shape_pub.publish(String(data=SHAPE_REST))
                 self.state_pub.publish(String(data='idle'))
 
         result.completed = completed
@@ -281,7 +210,7 @@ class TtsNode(Node):
             or self.muted
         )
 
-    def _speak_piper(self, goal_handle, text):
+    def _speak_pocket(self, goal_handle, text):
         self.state_pub.publish(String(data='speaking'))
 
         sentences = [sentence for sentence in SENTENCE_SPLIT.split(text)
@@ -294,49 +223,62 @@ class TtsNode(Node):
             if self._stopping(goal_handle):
                 return self._join(spoken_parts, cut=True), False
 
-            try:
-                chunks = list(self.voice.synthesize(
-                    sentence,
-                    syn_config=self.syn_config,
-                    include_alignments=True,
-                ))
-            except Exception as exc:
-                self.get_logger().error(f'Erreur synthèse Piper : {exc}')
-                return self._join(spoken_parts, cut=True), False
-            if not chunks:
-                continue
-
-            audio = np.concatenate([
-                chunk.audio_float_array for chunk in chunks
-            ]).astype('float32')
-            peak = float(np.abs(audio).max()) or 1.0
-            viseme_timeline = self._viseme_timeline(chunks)
+            estimated_duration = max(0.8, len(sentence) / 14.0)
+            viseme_timeline = build_viseme_timeline_heuristic(
+                text_to_viseme_symbols(sentence), estimated_duration)
             viseme_index = 0
+            samples_played = 0
+            running_peak = 0.05
+            audio_stream = None
+            try:
+                audio_stream = self.voice.generate_audio_stream(
+                    self.voice_state, sentence)
+                for chunk in audio_stream:
+                    audio = (
+                        chunk.detach().float().cpu().numpy().reshape(-1)
+                        .astype('float32', copy=False))
+                    if audio.size == 0:
+                        continue
+                    running_peak = max(
+                        running_peak, float(np.abs(audio).max()))
 
-            for start in range(0, len(audio), block):
-                segment = audio[start:start + block]
-                if self._stopping(goal_handle):
-                    self._fade_out(segment)
-                    spoken_parts.append(self._truncate(
-                        sentence, start / max(1, len(audio))))
-                    return self._join(spoken_parts, cut=True), False
+                    for start in range(0, len(audio), block):
+                        segment = audio[start:start + block]
+                        if self._stopping(goal_handle):
+                            self._fade_out(segment)
+                            fraction = min(
+                                1.0,
+                                (samples_played / self.sample_rate)
+                                / estimated_duration,
+                            )
+                            spoken_parts.append(self._truncate(
+                                sentence, fraction))
+                            return self._join(spoken_parts, cut=True), False
 
-                rms = float(np.sqrt(np.mean(segment ** 2)))
-                self.level_pub.publish(Float32(
-                    data=min(1.0, (rms / peak) * 3.0)))
+                        rms = float(np.sqrt(np.mean(segment ** 2)))
+                        level = min(1.0, (rms / running_peak) * 3.0)
+                        self.level_pub.publish(Float32(data=level))
 
-                elapsed = start / self.sample_rate
-                while (
-                    viseme_index < len(viseme_timeline) - 1
-                    and elapsed >= viseme_timeline[viseme_index][2]
-                ):
-                    viseme_index += 1
-                if viseme_timeline:
-                    openness, shape, _ = viseme_timeline[viseme_index]
-                    self.viseme_pub.publish(Float32(data=openness))
-                    self.viseme_shape_pub.publish(String(data=shape))
+                        elapsed = samples_played / self.sample_rate
+                        while (
+                            viseme_index < len(viseme_timeline) - 1
+                            and elapsed >= viseme_timeline[viseme_index][2]
+                        ):
+                            viseme_index += 1
+                        if viseme_timeline:
+                            openness, shape, _ = viseme_timeline[viseme_index]
+                            self.viseme_pub.publish(Float32(
+                                data=min(1.0, openness * max(0.18, level))))
+                            self.viseme_shape_pub.publish(String(data=shape))
 
-                self.stream.write(segment)
+                        self.stream.write(segment)
+                        samples_played += len(segment)
+            except Exception as exc:
+                self.get_logger().error(f'Erreur Pocket TTS : {exc}')
+                return self._join(spoken_parts, cut=True), False
+            finally:
+                if audio_stream is not None and hasattr(audio_stream, 'close'):
+                    audio_stream.close()
 
             spoken_parts.append(sentence)
             feedback = Speak.Feedback()
@@ -346,24 +288,6 @@ class TtsNode(Node):
             goal_handle.publish_feedback(feedback)
 
         return self._join(spoken_parts, cut=False), True
-
-    def _viseme_timeline(self, chunks):
-        timeline = []
-        offset = 0.0
-        for chunk in chunks:
-            duration = len(chunk.audio_float_array) / self.sample_rate
-            if chunk.phoneme_alignments is not None:
-                chunk_timeline = build_viseme_timeline_from_alignments(
-                    chunk.phoneme_alignments, self.sample_rate)
-            else:
-                chunk_timeline = build_viseme_timeline_heuristic(
-                    chunk.phonemes, duration)
-            timeline.extend(
-                (openness, shape, offset + end)
-                for openness, shape, end in chunk_timeline
-            )
-            offset += duration
-        return timeline
 
     def _fade_out(self, segment):
         n = min(len(segment), int(self.sample_rate * self.fade_out_sec))
@@ -376,7 +300,7 @@ class TtsNode(Node):
             pass
         self.level_pub.publish(Float32(data=0.0))
         self.viseme_pub.publish(Float32(data=0.0))
-        self.viseme_shape_pub.publish(String(data=_SHAPE_REPOS))
+        self.viseme_shape_pub.publish(String(data=SHAPE_REST))
 
     @staticmethod
     def _truncate(sentence, fraction):

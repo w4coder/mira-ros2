@@ -11,6 +11,8 @@ import os
 
 from websockets.asyncio.server import serve
 
+from demo_scenario import DEMO_ANSWER, DEMO_QUESTION
+
 
 HOST = os.getenv('MIRA_DEMO_HOST', '127.0.0.1')
 PORT = int(os.getenv('MIRA_WS_PORT', '8765'))
@@ -30,7 +32,7 @@ async def play_use_case(websocket):
 
     await send(websocket, 'state', state='listening')
     await asyncio.sleep(1.1)
-    question = 'Que reste-t-il à faire avant de publier Mira en open source ?'
+    question = DEMO_QUESTION
     await send(websocket, 'transcript', text=question, confidence=0.97, speaker_id='demo')
     await asyncio.sleep(1.1)
 
@@ -46,17 +48,16 @@ async def play_use_case(websocket):
         await send(websocket, 'partial', text=text)
         await asyncio.sleep(0.8)
 
-    answer = (
-        'La base est prête : secrets isolés, installation automatisée et contrôles '
-        'de publication ajoutés. Il reste à renseigner l’URL finale du dépôt.'
-    )
+    answer = DEMO_ANSWER
     await send(websocket, 'intent', text=answer, tools=[{
         'name': 'publication_check',
         'label': 'Audit de publication',
         'summary': 'Aucun secret ni souvenir réel utilisé dans cette démonstration.',
     }])
     await send(websocket, 'state', state='speaking')
-    for level in (0.18, 0.42, 0.74, 0.35, 0.66, 0.22):
+    levels = (0.18, 0.42, 0.74, 0.35, 0.66, 0.22, 0.58, 0.31)
+    for index in range(42):
+        level = levels[index % len(levels)]
         await send(websocket, 'level', v=level)
         await asyncio.sleep(0.25)
     await send(websocket, 'scheduler', active=None, queue=[])

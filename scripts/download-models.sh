@@ -3,27 +3,17 @@
 set -Eeuo pipefail
 
 MIRA_DATA_DIR="${MIRA_DATA_DIR:-${HOME}/.local/share/mira}"
-MODEL_DIR="${MIRA_MODEL_DIR:-${MIRA_DATA_DIR}/models}"
-VOICE="${MIRA_PIPER_VOICE:-fr_FR-upmc-medium}"
-BASE_URL="${MIRA_PIPER_BASE_URL:-https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/upmc/medium}"
+MIRA_PYTHON="${MIRA_PYTHON:-python3}"
+export HF_HOME="${HF_HOME:-${MIRA_DATA_DIR}/models/huggingface}"
+export MIRA_POCKET_LANGUAGE="${MIRA_POCKET_LANGUAGE:-french_24l}"
+export MIRA_POCKET_VOICE="${MIRA_POCKET_VOICE:-estelle}"
+export MIRA_POCKET_THREADS="${MIRA_POCKET_THREADS:-2}"
+export MIRA_POCKET_TEMPERATURE="${MIRA_POCKET_TEMPERATURE:-0.7}"
 
-mkdir -p -- "${MODEL_DIR}"
+mkdir -p -- "${HF_HOME}"
 
-download() {
-  local url="$1"
-  local destination="$2"
-  if [[ -s "${destination}" ]]; then
-    printf 'Déjà présent : %s\n' "${destination}"
-    return
-  fi
-  printf 'Téléchargement : %s\n' "${destination}"
-  curl --fail --location --retry 3 --output "${destination}.part" "${url}"
-  mv -- "${destination}.part" "${destination}"
-}
+"${MIRA_PYTHON}" "$(dirname -- "${BASH_SOURCE[0]}")/prefetch_pocket_tts.py"
 
-download "${BASE_URL}/${VOICE}.onnx" "${MODEL_DIR}/${VOICE}.onnx"
-download "${BASE_URL}/${VOICE}.onnx.json" "${MODEL_DIR}/${VOICE}.onnx.json"
-
-printf '\nVoix Piper installée dans %s.\n' "${MODEL_DIR}"
-printf 'Vérifiez les conditions du modèle avant toute redistribution :\n'
-printf 'https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR/upmc/medium\n'
+printf '\nPocket TTS (%s/%s) est prêt.\n' \
+  "${MIRA_POCKET_LANGUAGE}" "${MIRA_POCKET_VOICE}"
+printf 'Cache Hugging Face : %s.\n' "${HF_HOME}"

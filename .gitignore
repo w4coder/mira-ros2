@@ -38,6 +38,7 @@ bench/tts_samples/
 *.wav
 *.mp3
 *.mp4
+!docs/assets/mira-use-case.mp4
 *.webm
 *.fbx
 *.glb

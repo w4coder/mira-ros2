@@ -1,27 +1,17 @@
-from types import SimpleNamespace
-
 import pytest
 
-from robot_perception.tts_node import (
-    build_viseme_timeline_from_alignments,
+from robot_perception.tts_visemes import (
     build_viseme_timeline_heuristic,
+    text_to_viseme_symbols,
 )
 
 
-def test_aligned_visemes_follow_piper_sample_durations():
-    alignments = [
-        SimpleNamespace(phoneme='m', num_samples=100),
-        SimpleNamespace(phoneme='a', num_samples=200),
-    ]
+def test_french_text_is_normalized_for_pocket_visemes():
+    symbols = text_to_viseme_symbols("MIRA, prête à aider !")
 
-    timeline = build_viseme_timeline_from_alignments(alignments, 1000)
-
-    assert timeline[0][0] == pytest.approx(0.0)
-    assert timeline[0][1] == 'bilabial'
-    assert timeline[0][2] == pytest.approx(0.1)
-    assert timeline[1][0] == pytest.approx(0.75)
-    assert timeline[1][1] == 'spread'
-    assert timeline[1][2] == pytest.approx(0.3)
+    assert 'ê' not in symbols
+    assert 'à' not in symbols
+    assert symbols[:4] == ['m', 'i', 'r', 'a']
 
 
 def test_heuristic_visemes_span_the_audio_duration():

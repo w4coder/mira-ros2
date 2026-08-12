@@ -1,7 +1,7 @@
 # MIRA — Local AI Voice Assistant for ROS 2
 
 MIRA is an open-source, local-first multimodal assistant built with ROS 2. It combines
-offline speech recognition, interruptible Piper TTS, Ollama, opt-in vision, auditable
+offline speech recognition, interruptible Pocket TTS, Ollama, opt-in vision, auditable
 Markdown memory, and a real-time Next.js interface.
 
 Assistant vocal local et interrompable construit sur ROS 2, avec mémoire Markdown,
@@ -18,7 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/w4coder/mira-ros2/main/install.sh |
 ```
 
 L'installateur récupère ROS 2 Humble, un Node.js isolé, les dépendances
-Python/JavaScript, construit le workspace et télécharge une voix Piper locale. Il ne
+Python/JavaScript, construit le workspace et précharge Pocket TTS avec la voix Estelle. Il ne
 demande aucune clé cloud. Le dépôt GitHub cible peut être remplacé ainsi :
 
 ```bash
@@ -45,14 +45,16 @@ mira demo
 Le mode démo utilise exclusivement un échange fictif. Il n'ouvre ni micro, ni caméra,
 ni mémoire personnelle et ne contacte aucun fournisseur d'IA.
 
-[Voir la courte démonstration](docs/assets/mira-use-case.webm)
+[![Aperçu animé du cas d'utilisation MIRA](docs/assets/mira-use-case-preview.gif)](https://raw.githubusercontent.com/w4coder/mira-ros2/main/docs/assets/mira-use-case.mp4)
+
+[Lire la démonstration avec la voix Pocket TTS Estelle de MIRA (MP4 H.264/AAC)](https://raw.githubusercontent.com/w4coder/mira-ros2/main/docs/assets/mira-use-case.mp4)
 
 ## Capacités
 
 - capture micro, mot de réveil et transcription locale ;
 - orchestration de tours, interruptions et tâches prioritaires ;
 - cognition via un modèle Ollama configurable ;
-- synthèse Piper locale, progressive et interrompable ;
+- synthèse Pocket TTS locale, progressive et interrompable, voix Estelle ;
 - mémoire auditable en Markdown avec index Chroma reconstructible ;
 - caméra et partage d'écran activés uniquement par l'utilisateur ;
 - état, conversation, mémoire et contrôles dans une interface WebSocket/Next.js.
@@ -78,7 +80,9 @@ essentiels sont :
 | `MIRA_WS_HOST` | `127.0.0.1` | adresse du bridge |
 | `MIRA_WS_PORT` | `8765` | port du bridge |
 | `MIRA_WS_TOKEN` | vide en local | obligatoire hors boucle locale |
-| `MIRA_VOICE_MODEL` | voix installée dans `MIRA_DATA_DIR` | modèle Piper local |
+| `MIRA_POCKET_LANGUAGE` | `french_24l` | modèle de langue Pocket TTS |
+| `MIRA_POCKET_VOICE` | `estelle` | voix Pocket TTS prédéfinie |
+| `MIRA_POCKET_THREADS` | `2` | threads CPU consacrés à la synthèse |
 | `MIRA_STT_DEVICE` | `cpu` | `cpu` ou `cuda` |
 | `MIRA_DIARIZATION_DEVICE` | `cpu` | périphérique PyTorch |
 
