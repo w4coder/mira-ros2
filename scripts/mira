@@ -20,6 +20,7 @@ if [[ -n "${NODE_HOME}" ]]; then
   export PATH="${NODE_HOME}/bin:${PATH}"
 fi
 export MIRA_DATA_DIR
+export HF_HOME="${HF_HOME:-${MIRA_DATA_DIR}/models/huggingface}"
 
 source_runtime() {
   [[ -f /opt/ros/humble/setup.bash ]] || { echo 'ROS 2 Humble est introuvable.' >&2; exit 1; }
@@ -42,8 +43,15 @@ doctor() {
   done
   [[ -f "${WORKSPACE_DIR}/install/setup.bash" ]] \
     && printf '✓ build ROS\n' || { printf '✗ build ROS absent\n'; failed=1; }
-  [[ -f "${MIRA_VOICE_MODEL:-${MIRA_DATA_DIR}/models/fr_FR-upmc-medium.onnx}" ]] \
-    && printf '✓ voix Piper\n' || { printf '✗ voix Piper absente\n'; failed=1; }
+  if python3 -c \
+      'import importlib.util, sys; sys.exit(importlib.util.find_spec("pocket_tts") is None)' \
+      >/dev/null 2>&1; then
+    printf '✓ Pocket TTS (%s/%s)\n' \
+      "${MIRA_POCKET_LANGUAGE:-french_24l}" "${MIRA_POCKET_VOICE:-estelle}"
+  else
+    printf '✗ Pocket TTS absent\n'
+    failed=1
+  fi
   [[ -f "${WORKSPACE_DIR}/.env" ]] \
     && printf '✓ configuration privée .env\n' || printf '! configuration par défaut (.env absent)\n'
   return "${failed}"

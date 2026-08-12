@@ -122,6 +122,10 @@ if [[ ! -x "${VENV_DIR}/bin/python" ]]; then
   run python3 -m venv --system-site-packages "${VENV_DIR}"
 fi
 run "${VENV_DIR}/bin/python" -m pip install --upgrade pip wheel
+# Pocket TTS est conçu pour fonctionner sur CPU. Installer PyTorch depuis
+# l'index CPU évite de télécharger plusieurs gigaoctets de bibliothèques CUDA.
+run "${VENV_DIR}/bin/python" -m pip install \
+  --index-url https://download.pytorch.org/whl/cpu "torch>=2.5,<3"
 run "${VENV_DIR}/bin/python" -m pip install -r "${MIRA_SOURCE_DIR}/requirements.txt"
 
 say "Dépendances ROS"
@@ -151,8 +155,11 @@ fi
 run colcon build --symlink-install
 
 if [[ "${MIRA_SKIP_MODELS}" != "1" ]]; then
-  say "Voix locale Piper"
-  run env MIRA_DATA_DIR="${MIRA_INSTALL_ROOT}" bash "${MIRA_SOURCE_DIR}/scripts/download-models.sh"
+  say "Pocket TTS · voix Estelle"
+  run env \
+    MIRA_DATA_DIR="${MIRA_INSTALL_ROOT}" \
+    MIRA_PYTHON="${VENV_DIR}/bin/python" \
+    bash "${MIRA_SOURCE_DIR}/scripts/download-models.sh"
 fi
 
 run mkdir -p -- "${HOME}/.local/bin"

@@ -41,8 +41,8 @@ fi
 
 if rg -n -i \
   -g '!scripts/check-publication.sh' \
-  'audio2face|audio.?to.?face|blender|chatterbox|pocket.?tts|fish.?audio|FISH_AUDIO|NGC_API_KEY|MIRA_TTS_ENGINE|viseme_bank|viseme_shapes|arkit' \
-  README.md NOTICE THIRD_PARTY.md .env.example requirements.txt src scripts ui-next bench docs; then
+  'audio2face|audio.?to.?face|blender|chatterbox|piper|MIRA_VOICE_MODEL|MIRA_PIPER|fish.?audio|FISH_AUDIO|NGC_API_KEY|MIRA_TTS_ENGINE|viseme_bank|viseme_shapes|arkit' \
+  README.md NOTICE THIRD_PARTY.md SECURITY.md .env.example requirements.txt src scripts ui-next bench docs; then
   fail 'référence à une intégration abandonnée détectée'
 else
   pass 'aucune intégration abandonnée dans les fichiers publiables'

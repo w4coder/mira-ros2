@@ -19,7 +19,7 @@ ASSETS = ROOT / 'docs' / 'assets'
 URL = os.getenv('MIRA_CAPTURE_URL', 'http://127.0.0.1:3000/')
 DEBUG_PORT = int(os.getenv('MIRA_CHROME_DEBUG_PORT', '9223'))
 FPS = 12
-DURATION = 9.5
+DURATION = 15.0
 
 
 def wait_for_page():
@@ -133,11 +133,21 @@ def main():
             except subprocess.TimeoutExpired:
                 process.kill()
 
+        output_mp4 = ASSETS / 'mira-use-case.mp4'
         subprocess.run([
             ffmpeg, '-y', '-loglevel', 'error', '-framerate', str(FPS),
-            '-i', str(frame_dir / '%05d.png'), '-c:v', 'libvpx-vp9',
-            '-pix_fmt', 'yuv420p', '-crf', '32', '-b:v', '0',
-            str(ASSETS / 'mira-use-case.webm'),
+            '-i', str(frame_dir / '%05d.png'), '-c:v', 'libx264',
+            '-preset', 'medium', '-crf', '23', '-pix_fmt', 'yuv420p',
+            '-movflags', '+faststart', str(output_mp4),
+        ], check=True)
+        subprocess.run([
+            ffmpeg, '-y', '-loglevel', 'error', '-i', str(output_mp4),
+            '-vf', (
+                'fps=10,scale=900:-1:flags=lanczos,split[s0][s1];'
+                '[s0]palettegen=max_colors=128[p];'
+                '[s1][p]paletteuse=dither=bayer:bayer_scale=4'
+            ),
+            '-loop', '0', str(ASSETS / 'mira-use-case-preview.gif'),
         ], check=True)
 
     print(f'Médias créés dans {ASSETS}')
